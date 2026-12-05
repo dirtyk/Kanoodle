@@ -241,24 +241,27 @@ function drawPiece(parent, id, cells, opts = {}) {
   }
   return g;
 }
+// Click targets are built once and never redrawn, so a hover redraw can't
+// swap out the element under the pointer and swallow the click/tap.
+const hitLayer = el('g', { class: 'hit' }, board);
+for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
+  const r = el('rect', { x: PAD + x * S, y: PAD + y * S, width: S, height: S, fill: 'transparent', style: 'cursor:pointer' }, hitLayer);
+  r.addEventListener('pointerenter', () => { if (!hover || hover[0] !== y || hover[1] !== x) { hover = [y, x]; renderBoard(); } });
+  r.addEventListener('click', () => { hover = [y, x]; onCell(y, x); });
+}
 function renderBoard() {
   [...board.querySelectorAll('g.layer')].forEach(n => n.remove());
-  const holes = el('g', { class: 'layer' }, board);
+  const layer = (attrs = {}) => { const g = el('g', { class: 'layer', ...attrs }); board.insertBefore(g, hitLayer); return g; };
+  const holes = layer();
   for (let y = 0; y < R; y++) for (let x = 0; x < C; x++)
     el('circle', { cx: cx(x), cy: cy(y), r: S * .4, fill: 'url(#hole)', stroke: '#050505', 'stroke-width': 2 }, holes);
-  const pieces = el('g', { class: 'layer' }, board);
+  const pieces = layer();
   for (const id in state.placed) drawPiece(pieces, id, state.placed[id], { locked: state.locked[id] });
-  const ghost = el('g', { class: 'layer', 'pointer-events': 'none' }, board);
+  const ghost = layer({ 'pointer-events': 'none' });
   if (flashCells) drawPiece(ghost, null, flashCells.filter(([y, x]) => y >= 0 && y < R && x >= 0 && x < C), { color: '#e5484d', opacity: .55 });
   else if (selected && hover) {
     const cells = cellsAt(selected, hover[0], hover[1]);
     if (fits(cells)) drawPiece(ghost, selected, cells, { opacity: .5 });
-  }
-  const hit = el('g', { class: 'layer' }, board);
-  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
-    const r = el('rect', { x: PAD + x * S, y: PAD + y * S, width: S, height: S, fill: 'transparent', style: 'cursor:pointer' }, hit);
-    r.addEventListener('mouseenter', () => { hover = [y, x]; renderBoard(); });
-    r.addEventListener('click', () => onCell(y, x));
   }
 }
 function renderTray() {
