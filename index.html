@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#121212">
+<title>Kanoodle</title>
+<style>
+  :root {
+    --bg: #121212; --panel: #1d1d1f; --panel2: #262629; --text: #f2f2f2; --muted: #9a9aa2;
+    --accent: #d4c13a; --hole: #2c2c30; --hole-in: #0d0d0f; --danger: #e5484d; --ok: #3ecf8e;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100vh; display: flex; justify-content: center; }
+  .app { width: 100%; max-width: 920px; padding: 14px 12px 40px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: 3px; color: var(--accent); font-weight: 900; }
+  .stats { display: flex; gap: 14px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--text); }
+  .modebar { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 10px; }
+  .modebar button { flex: 1 1 auto; }
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid #38383d; border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; font-weight: 600; cursor: pointer; min-height: 42px;
+    transition: background .12s, transform .06s;
+  }
+  button:hover { background: #303034; }
+  button:active { transform: scale(.97); }
+  button.active { background: var(--accent); color: #111; border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #111; border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  .boardwrap { background: #000; border-radius: 18px; padding: 12px; border: 2px solid #2a2a2a;
+    box-shadow: 0 8px 30px rgba(0,0,0,.5); position: relative; }
+  svg#board { width: 100%; height: auto; display: block; touch-action: manipulation; }
+  .msg { min-height: 22px; text-align: center; margin: 10px 0 4px; font-size: 14px; color: var(--muted); }
+  .msg.err { color: var(--danger); } .msg.ok { color: var(--ok); }
+  .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 12px; }
+  .tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .piece-card { background: var(--panel); border: 2px solid transparent; border-radius: 12px;
+    padding: 6px; display: flex; align-items: center; justify-content: center; aspect-ratio: 1.15;
+    cursor: pointer; transition: border-color .12s, opacity .12s; }
+  .piece-card.sel { border-color: var(--accent); background: #2a2814; }
+  .piece-card.used { opacity: .18; cursor: default; }
+  .piece-card svg { width: 100%; height: 100%; }
+  .help { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 16px; }
+  .help kbd { background: var(--panel2); border-radius: 4px; padding: 1px 6px; border: 1px solid #3a3a3f; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none;
+    align-items: center; justify-content: center; z-index: 10; }
+  .overlay.show { display: flex; }
+  .modal { background: var(--panel); border-radius: 18px; padding: 26px 24px; text-align: center;
+    max-width: 320px; width: 90%; border: 2px solid var(--accent); }
+  .modal h2 { margin: 0 0 8px; color: var(--accent); font-size: 28px; }
+  .modal p { color: var(--muted); margin: 0 0 18px; }
+  @media (max-width: 520px) {
+    h1 { font-size: 22px; }
+    .tray { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .controls button, .modebar button { padding: 8px 6px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>KANOODLE</h1>
+    <div class="stats">
+      <span>⏱ <b id="timer">0:00</b></span>
+      <span>Placed <b id="count">0/12</b></span>
+      <span>Hints <b id="hints">0</b></span>
+    </div>
+  </header>
+
+  <div class="modebar" id="modebar">
+    <button data-mode="free">Free Play</button>
+    <button data-mode="easy">Easy</button>
+    <button data-mode="medium">Medium</button>
+    <button data-mode="hard">Hard</button>
+    <button data-mode="expert">Expert</button>
+  </div>
+
+  <div class="boardwrap"><svg id="board"></svg></div>
+  <div class="msg" id="msg">Pick a piece, then tap the board to place it.</div>
+
+  <div class="controls">
+    <button id="rotBtn">⟳ Rotate</button>
+    <button id="flipBtn">⇋ Flip</button>
+    <button id="hintBtn">💡 Hint</button>
+    <button id="solveBtn">✓ Solve</button>
+    <button id="clearBtn">Clear</button>
+    <button id="undoBtn">↶ Undo</button>
+    <button id="newBtn" class="primary" style="grid-column: span 2">New Puzzle</button>
+  </div>
+
+  <div class="tray" id="tray"></div>
+
+  <div class="help">
+    <b>How to play:</b> fill all 55 holes with the 12 pieces. Tap a piece, then tap a hole on the board to drop it there.
+    Tap a placed piece to pick it back up. Puzzle modes lock some pieces in place (marked with a dark dot) and you fill in the rest.
+    Easy locks 8 pieces, Medium 6, Hard 4, and Expert 2.
+    Keyboard: <kbd>R</kbd> rotate, <kbd>F</kbd> flip, <kbd>Esc</kbd> deselect, <kbd>Ctrl+Z</kbd> undo.
+  </div>
+</div>
+
+<div class="overlay" id="win">
+  <div class="modal">
+    <h2>Solved! 🎉</h2>
+    <p id="winText"></p>
+    <button class="primary" id="winNew" style="width:100%">Next Puzzle</button>
+  </div>
+</div>
+
+<script>
+(() => {
+const R = 5, C = 11;
+const PIECES = [
+  { id: 'white',     color: '#f4f4f4', cells: [[0,0],[1,0],[1,1]] },
+  { id: 'orange',    color: '#ff7a1a', cells: [[0,0],[1,0],[0,1],[0,2]] },
+  { id: 'purple',    color: '#6a24c2', cells: [[0,0],[0,1],[0,2],[0,3]] },
+  { id: 'lime',      color: '#5ee05e', cells: [[0,0],[0,1],[1,0],[1,1]] },
+  { id: 'grey',      color: '#c3cad6', cells: [[0,1],[1,0],[1,1],[1,2],[2,1]] },
+  { id: 'yellow',    color: '#ffe31a', cells: [[0,0],[0,1],[1,0],[2,0],[2,1]] },
+  { id: 'lightblue', color: '#7dc9f2', cells: [[0,0],[0,1],[0,2],[1,2],[2,2]] },
+  { id: 'red',       color: '#e01b24', cells: [[0,0],[0,1],[1,0],[1,1],[2,0]] },
+  { id: 'darkblue',  color: '#1636c4', cells: [[0,0],[0,1],[0,2],[0,3],[1,3]] },
+  { id: 'darkgreen', color: '#12854c', cells: [[0,0],[1,0],[1,1],[2,1],[3,1]] },
+  { id: 'palepink',  color: '#f9c3cf', cells: [[0,0],[0,1],[0,2],[0,3],[1,1]] },
+  { id: 'pink',      color: '#ea3f8e', cells: [[0,0],[1,0],[1,1],[2,1],[2,2]] },
+];
+const byId = Object.fromEntries(PIECES.map(p => [p.id, p]));
+
+// ---------- geometry ----------
+const norm = cells => {
+  const my = Math.min(...cells.map(c => c[0])), mx = Math.min(...cells.map(c => c[1]));
+  return cells.map(([y, x]) => [y - my, x - mx]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+};
+const rot = cells => norm(cells.map(([y, x]) => [x, -y]));
+const flip = cells => norm(cells.map(([y, x]) => [y, -x]));
+const key = cells => cells.map(c => c.join(',')).join(';');
+function allOrients(cells) {
+  const out = new Map(); let c = norm(cells);
+  for (let f = 0; f < 2; f++) { for (let r = 0; r < 4; r++) { out.set(key(c), c); c = rot(c); } c = flip(c); }
+  return [...out.values()];
+}
+const ORIENTS = Object.fromEntries(PIECES.map(p => [p.id, allOrients(p.cells)]));
+function anchorOf(cells) {
+  const cy = cells.reduce((s, c) => s + c[0], 0) / cells.length, cx = cells.reduce((s, c) => s + c[1], 0) / cells.length;
+  let best = cells[0], bd = 1e9;
+  for (const c of cells) { const d = (c[0]-cy)**2 + (c[1]-cx)**2; if (d < bd - 1e-9) { bd = d; best = c; } }
+  return best;
+}
+
+// ---------- solver (Algorithm X with min-column heuristic) ----------
+function solve(grid, remaining, randomize = false, nodeLimit = 4e6) {
+  const rows = [];
+  for (const id of remaining) for (const o of ORIENTS[id])
+    for (let dy = 0; dy < R; dy++) for (let dx = 0; dx < C; dx++) {
+      const cells = o.map(([y, x]) => [y + dy, x + dx]);
+      if (cells.every(([y, x]) => y < R && x < C && !grid[y][x])) rows.push({ id, cells });
+    }
+  if (randomize) for (let i = rows.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [rows[i], rows[j]] = [rows[j], rows[i]]; }
+  const cols = new Map();
+  for (const id of remaining) cols.set(id, new Set());
+  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) if (!grid[y][x]) cols.set(y * C + x, new Set());
+  const rowCols = rows.map((r, i) => { const cs = [r.id, ...r.cells.map(([y, x]) => y * C + x)]; cs.forEach(c => cols.get(c).add(i)); return cs; });
+  let nodes = 0, aborted = false;
+  const sol = [];
+  function select(r) { const st = []; for (const j of rowCols[r]) { for (const i of cols.get(j)) for (const k of rowCols[i]) if (k !== j) cols.get(k)?.delete(i); st.push(cols.get(j)); cols.delete(j); } return st; }
+  function deselect(r, st) { const rc = rowCols[r]; for (let n = rc.length - 1; n >= 0; n--) { const j = rc[n]; cols.set(j, st.pop()); for (const i of cols.get(j)) for (const k of rowCols[i]) if (k !== j) cols.get(k)?.add(i); } }
+  function search() {
+    if (cols.size === 0) return true;
+    if (++nodes > nodeLimit) { aborted = true; return false; }
+    let best = null, bs = 1e9;
+    for (const [c, s] of cols) if (s.size < bs) { bs = s.size; best = c; if (bs === 0) break; }
+    if (bs === 0) return false;
+    for (const r of [...cols.get(best)]) {
+      sol.push(r); const st = select(r);
+      if (search()) return true;
+      deselect(r, st); sol.pop();
+      if (aborted) return false;
+    }
+    return false;
+  }
+  const ok = search();
+  return { ok, aborted, placements: ok ? sol.map(i => rows[i]) : null };
+}
+
+// ---------- state ----------
+let state, history = [], selected = null, hover = null, timerId = null, flashCells = null;
+function emptyGrid() { return Array.from({ length: R }, () => Array(C).fill(null)); }
+function newState(mode) {
+  const s = { mode, grid: emptyGrid(), placed: {}, locked: {}, orient: {}, hints: 0, start: Date.now(), done: false, elapsed: 0 };
+  PIECES.forEach(p => s.orient[p.id] = norm(p.cells));
+  const lockCount = { free: 0, easy: 8, medium: 6, hard: 4, expert: 2 }[mode];
+  if (lockCount) {
+    const sol = solve(emptyGrid(), PIECES.map(p => p.id), true).placements;
+    const pick = [...sol].sort(() => Math.random() - .5).slice(0, lockCount);
+    for (const pl of pick) { s.placed[pl.id] = pl.cells; s.locked[pl.id] = true; pl.cells.forEach(([y, x]) => s.grid[y][x] = pl.id); }
+  }
+  return s;
+}
+function save() { try { localStorage.setItem('kanoodle', JSON.stringify({ ...state, elapsed: elapsed() })); } catch (e) {} }
+function load() { try { const s = JSON.parse(localStorage.getItem('kanoodle')); if (s && s.grid) { s.start = Date.now() - (s.elapsed || 0); return s; } } catch (e) {} return null; }
+const elapsed = () => state.done ? state.elapsed : Date.now() - state.start;
+const snapshot = () => JSON.stringify({ grid: state.grid, placed: state.placed, orient: state.orient });
+function pushHistory() { history.push(snapshot()); if (history.length > 100) history.shift(); }
+
+function placePiece(id, cells) { state.placed[id] = cells; cells.forEach(([y, x]) => state.grid[y][x] = id); }
+function removePiece(id) { (state.placed[id] || []).forEach(([y, x]) => state.grid[y][x] = null); delete state.placed[id]; }
+function fits(cells) { return cells.every(([y, x]) => y >= 0 && y < R && x >= 0 && x < C && !state.grid[y][x]); }
+function cellsAt(id, y, x) { const o = state.orient[id], a = anchorOf(o); return o.map(([cy, cx]) => [cy - a[0] + y, cx - a[1] + x]); }
+
+// ---------- rendering ----------
+const S = 60, PAD = 4;
+const board = document.getElementById('board');
+board.setAttribute('viewBox', `0 0 ${C * S + PAD * 2} ${R * S + PAD * 2}`);
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const shade = (hex, amt) => { const n = parseInt(hex.slice(1), 16); const f = v => Math.max(0, Math.min(255, Math.round(v + amt))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+
+const defs = el('defs', {}, board);
+PIECES.forEach(p => {
+  const g = el('radialGradient', { id: 'g-' + p.id, cx: '35%', cy: '30%', r: '70%' }, defs);
+  el('stop', { offset: '0%', 'stop-color': shade(p.color, 70) }, g);
+  el('stop', { offset: '55%', 'stop-color': p.color }, g);
+  el('stop', { offset: '100%', 'stop-color': shade(p.color, -70) }, g);
+});
+const hg = el('radialGradient', { id: 'hole', cx: '45%', cy: '40%', r: '65%' }, defs);
+el('stop', { offset: '0%', 'stop-color': '#3a3a40' }, hg); el('stop', { offset: '100%', 'stop-color': '#151518' }, hg);
+
+const cx = x => PAD + x * S + S / 2, cy = y => PAD + y * S + S / 2;
+function drawPiece(parent, id, cells, opts = {}) {
+  const g = el('g', { opacity: opts.opacity ?? 1 }, parent);
+  const set = new Set(cells.map(c => c.join(',')));
+  const col = opts.color || byId[id].color;
+  for (const [y, x] of cells) for (const [dy, dx] of [[0, 1], [1, 0]])
+    if (set.has(`${y + dy},${x + dx}`)) el('line', { x1: cx(x), y1: cy(y), x2: cx(x + dx), y2: cy(y + dy), stroke: shade(col, -30), 'stroke-width': S * .26, 'stroke-linecap': 'round' }, g);
+  for (const [y, x] of cells) {
+    el('circle', { cx: cx(x), cy: cy(y), r: S * .43, fill: opts.color || `url(#g-${id})`, stroke: 'rgba(0,0,0,.45)', 'stroke-width': 1.5 }, g);
+    if (opts.locked) el('circle', { cx: cx(x), cy: cy(y), r: S * .13, fill: 'rgba(0,0,0,.28)' }, g);
+  }
+  return g;
+}
+function renderBoard() {
+  [...board.querySelectorAll('g.layer')].forEach(n => n.remove());
+  const holes = el('g', { class: 'layer' }, board);
+  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++)
+    el('circle', { cx: cx(x), cy: cy(y), r: S * .4, fill: 'url(#hole)', stroke: '#050505', 'stroke-width': 2 }, holes);
+  const pieces = el('g', { class: 'layer' }, board);
+  for (const id in state.placed) drawPiece(pieces, id, state.placed[id], { locked: state.locked[id] });
+  const ghost = el('g', { class: 'layer', 'pointer-events': 'none' }, board);
+  if (flashCells) drawPiece(ghost, null, flashCells.filter(([y, x]) => y >= 0 && y < R && x >= 0 && x < C), { color: '#e5484d', opacity: .55 });
+  else if (selected && hover) {
+    const cells = cellsAt(selected, hover[0], hover[1]);
+    if (fits(cells)) drawPiece(ghost, selected, cells, { opacity: .5 });
+  }
+  const hit = el('g', { class: 'layer' }, board);
+  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
+    const r = el('rect', { x: PAD + x * S, y: PAD + y * S, width: S, height: S, fill: 'transparent', style: 'cursor:pointer' }, hit);
+    r.addEventListener('mouseenter', () => { hover = [y, x]; renderBoard(); });
+    r.addEventListener('click', () => onCell(y, x));
+  }
+}
+function renderTray() {
+  const tray = document.getElementById('tray'); tray.innerHTML = '';
+  for (const p of PIECES) {
+    const card = document.createElement('div');
+    const used = !!state.placed[p.id];
+    card.className = 'piece-card' + (used ? ' used' : '') + (selected === p.id ? ' sel' : '');
+    const cells = state.orient[p.id];
+    const h = Math.max(...cells.map(c => c[0])) + 1, w = Math.max(...cells.map(c => c[1])) + 1;
+    const svg = el('svg', { viewBox: `${PAD} ${PAD} ${Math.max(w, 4) * S} ${Math.max(h, 4) * S}` });
+    const offY = (Math.max(h, 4) - h) / 2, offX = (Math.max(w, 4) - w) / 2;
+    const tmp = el('g', { transform: `translate(${offX * S},${offY * S})` }, svg);
+    svg.appendChild(defs.cloneNode(true));
+    drawPiece(tmp, p.id, cells);
+    card.appendChild(svg);
+    card.addEventListener('click', () => { if (used) return; selected = selected === p.id ? null : p.id; msg(selected ? 'Tap the board to place it. Use Rotate and Flip to turn it.' : ''); renderAll(); });
+    tray.appendChild(card);
+  }
+}
+function renderStats() {
+  document.getElementById('count').textContent = `${Object.keys(state.placed).length}/12`;
+  document.getElementById('hints').textContent = state.hints;
+  document.querySelectorAll('#modebar button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  document.getElementById('undoBtn').disabled = !history.length;
+}
+function fmt(ms) { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function tick() { document.getElementById('timer').textContent = fmt(elapsed()); }
+function renderAll() { renderBoard(); renderTray(); renderStats(); tick(); }
+function msg(t, cls = '') { const m = document.getElementById('msg'); m.textContent = t; m.className = 'msg ' + cls; }
+
+// ---------- actions ----------
+function onCell(y, x) {
+  if (state.done) return;
+  if (selected) {
+    const cells = cellsAt(selected, y, x);
+    if (fits(cells)) {
+      pushHistory(); placePiece(selected, cells); selected = null; msg('');
+      afterMove();
+    } else if (state.grid[y][x] && !state.locked[state.grid[y][x]]) {
+      pickUp(state.grid[y][x]);
+    } else {
+      flashCells = cells; msg("That spot doesn't fit. Try rotating or flipping the piece.", 'err'); renderBoard();
+      setTimeout(() => { flashCells = null; renderBoard(); }, 450);
+    }
+  } else if (state.grid[y][x]) {
+    const id = state.grid[y][x];
+    if (state.locked[id]) { msg("That piece is locked. It's part of the puzzle.", 'err'); return; }
+    pickUp(id);
+  }
+}
+function pickUp(id) {
+  pushHistory();
+  state.orient[id] = norm(state.placed[id]); removePiece(id); selected = id;
+  msg('Picked up. Tap the board to put it somewhere else.'); afterMove();
+}
+function afterMove() {
+  renderAll(); save();
+  if (Object.keys(state.placed).length === 12) win();
+}
+function win() {
+  state.done = true; state.elapsed = Date.now() - state.start; save();
+  if (state.autoSolved) { state.autoSolved = false; msg('Solved by the computer. Hit New Puzzle to try another.', 'ok'); return; }
+  const label = { free: 'Free Play', easy: 'Easy', medium: 'Medium', hard: 'Hard', expert: 'Expert' }[state.mode];
+  document.getElementById('winText').textContent = `${label} solved in ${fmt(state.elapsed)}` + (state.hints ? ` with ${state.hints} hint${state.hints > 1 ? 's' : ''}.` : ' with no hints!');
+  setTimeout(() => document.getElementById('win').classList.add('show'), 250);
+}
+function transform(fn) {
+  if (!selected) { msg('Select a piece first.', 'err'); return; }
+  state.orient[selected] = fn(state.orient[selected]); renderAll(); save();
+}
+function remainingIds() { return PIECES.map(p => p.id).filter(id => !state.placed[id]); }
+function hint() {
+  if (state.done) return;
+  msg('Thinking…');
+  setTimeout(() => {
+    const res = solve(state.grid, remainingIds(), true);
+    if (res.ok) {
+      const pl = res.placements.find(p => p.id === selected) || res.placements[Math.random() * res.placements.length | 0];
+      pushHistory(); state.hints++; selected = null;
+      state.orient[pl.id] = norm(pl.cells); placePiece(pl.id, pl.cells);
+      msg(`Hint: placed the ${pl.id.replace('lightblue', 'light blue').replace('darkblue', 'dark blue').replace('darkgreen', 'dark green').replace('palepink', 'pale pink')} piece.`, 'ok');
+      afterMove();
+    } else if (res.aborted) msg("Couldn't find a hint quickly. Try picking up a piece or two.", 'err');
+    else msg('Dead end: the pieces on the board now can\'t lead to a solution. Pick some up.', 'err');
+  }, 20);
+}
+function solveAll() {
+  if (state.done) return;
+  msg('Solving…');
+  setTimeout(() => {
+    let res = solve(state.grid, remainingIds(), true);
+    if (!res.ok) {
+      // fall back: keep only locked pieces
+      const g = emptyGrid(); for (const id in state.locked) state.placed[id].forEach(([y, x]) => g[y][x] = id);
+      const rem = PIECES.map(p => p.id).filter(id => !state.locked[id]);
+      res = solve(g, rem, true);
+      if (!res.ok) { msg('No solution found.', 'err'); return; }
+      pushHistory(); for (const id of rem) removePiece(id);
+      msg('Your placement was a dead end, so I rebuilt it from the locked pieces.', 'ok');
+    } else { pushHistory(); msg('Solved by the computer.', 'ok'); }
+    state.hints += res.placements.length; state.autoSolved = true;
+    res.placements.forEach(pl => { state.orient[pl.id] = norm(pl.cells); placePiece(pl.id, pl.cells); });
+    selected = null; afterMove();
+  }, 20);
+}
+function startMode(mode) {
+  document.getElementById('win').classList.remove('show');
+  msg(mode === 'free' ? 'Free play: fill the whole board.' : 'Generating puzzle…');
+  setTimeout(() => {
+    state = newState(mode); history = []; selected = null; save(); renderAll();
+    msg(mode === 'free' ? 'Free play: fill the whole board.' : `${Object.keys(state.locked).length} pieces are locked in. Fill in the rest.`);
+  }, 20);
+}
+
+document.getElementById('rotBtn').onclick = () => transform(rot);
+document.getElementById('flipBtn').onclick = () => transform(flip);
+document.getElementById('hintBtn').onclick = hint;
+document.getElementById('solveBtn').onclick = solveAll;
+document.getElementById('newBtn').onclick = () => startMode(state.mode);
+document.getElementById('winNew').onclick = () => startMode(state.mode);
+document.getElementById('clearBtn').onclick = () => {
+  if (state.done) state.done = false, state.start = Date.now() - state.elapsed;
+  pushHistory(); for (const id of Object.keys(state.placed)) if (!state.locked[id]) removePiece(id);
+  selected = null; msg('Cleared.'); afterMove();
+};
+document.getElementById('undoBtn').onclick = undo;
+function undo() {
+  if (!history.length || state.done) return;
+  Object.assign(state, JSON.parse(history.pop())); selected = null; msg('Undone.'); renderAll(); save();
+}
+document.querySelectorAll('#modebar button').forEach(b => b.onclick = () => startMode(b.dataset.mode));
+board.addEventListener('mouseleave', () => { hover = null; renderBoard(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R') transform(rot);
+  else if (e.key === 'f' || e.key === 'F') transform(flip);
+  else if (e.key === 'Escape') { selected = null; renderAll(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+});
+
+state = load() || newState('easy');
+renderAll();
+timerId = setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>
